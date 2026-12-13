@@ -1,6 +1,6 @@
 import { memo, useCallback, type ChangeEvent } from "react";
-import { MAX_BOOST } from "../constants";
-import { resetAllBoosts, setLimiter } from "../settings";
+import { MAX_BOOST, MAX_MASTER } from "../constants";
+import { resetAllBoosts, setLimiter, setMaster } from "../settings";
 import { useSettings, useUsers } from "./hooks";
 import { heading, hint, textButton } from "./styles";
 
@@ -38,7 +38,9 @@ const SettingsPage = memo(() => {
           Sharkord's volume sliders go up to {MAX_BOOST}%: right-click a user
           in a voice channel, or use the volume button on a user's card, a
           screen share or the volume list in the top bar. The line in the
-          middle of the slider marks 100%. Volumes are stored in this browser.
+          middle of the slider marks 100%. While you are in a voice channel,
+          the fader button next to the volume list in the top bar scales all
+          voices together. Volumes are stored in this browser.
         </p>
       </div>
 
@@ -59,6 +61,19 @@ const SettingsPage = memo(() => {
           </span>
         </span>
       </label>
+
+      {settings.master < MAX_MASTER && (
+        <div style={section}>
+          <h3 style={heading}>Master volume: {settings.master}%</h3>
+          <button
+            type="button"
+            style={textButton}
+            onClick={() => setMaster(MAX_MASTER)}
+          >
+            Back to 100%
+          </button>
+        </div>
+      )}
 
       <div style={section}>
         <h3 style={heading}>Volumes above 100%</h3>

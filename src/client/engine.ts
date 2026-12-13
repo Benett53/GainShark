@@ -8,6 +8,10 @@ import { createExtender } from "./slider-extender";
  * `element.volume = slider / 100`. HTMLMediaElement.volume stops at 1.0, so
  * anything above 100% needs Web Audio.
  *
+ * The master volume scales voices only. At or below 100% that is a factor on
+ * the element's own volume, above 100% a factor on the gain. Sharkord and the
+ * volume sliders keep seeing the unscaled value.
+ *
  * A source plays above 100% when Sharkord's own volume for it is at 100% and
  * GainShark holds a boost for its volume key (see slider-extender.ts). Then
  * the engine:
@@ -17,7 +21,7 @@ import { createExtender } from "./slider-extender";
  *   3. intercepts Sharkord's later writes to `volume` and `muted` on that
  *      element and applies them to the gain instead.
  *
- * Every other source is left untouched and plays natively.
+ * Every other source plays natively.
  */
 
 type TSourceKind = "voice" | "screen" | "external";
@@ -118,6 +122,9 @@ const classify = (el: HTMLAudioElement): TSource | undefined => {
   return { key: `userscreen-${screenUserId}`, kind: "screen", userId: screenUserId };
 };
 
+/** further UI that lives and dies with the engine */
+type TPart = { start: () => void; stop: () => void };
+
 const createEngine = () => {
   let saved: TSaved | undefined;
   let ctx: TSinkContext | undefined;
@@ -125,7 +132,7 @@ const createEngine = () => {
   let observer: MutationObserver | undefined;
   let scanTimer: ReturnType<typeof setInterval> | undefined;
   let unsubscribeSettings: (() => void) | undefined;
-  const extender = createExtender();
+  const parts: TPart[] = [createExtender()];
 
   const tracked = new Map<HTMLAudioElement, TTracked>();
   const ignored = new WeakSet<HTMLAudioElement>();
@@ -181,10 +188,23 @@ const createEngine = () => {
 
   // --- graph handling ------------------------------------------------------
 
+  /** the master volume as a factor for this source */
+  const masterFor = (item: TTracked) =>
+    item.source.kind === "voice" ? getSettings().master / 100 : 1;
+
+  /** volume of an element that plays natively: Sharkord's, times the master */
+  const applyNative = (item: TTracked) => {
+    const target = item.hostVolume * masterFor(item);
+
+    if (nativeVolume(item.el) !== target) setNativeVolume(item.el, target);
+  };
+
   const applyGain = (item: TTracked) => {
     if (!item.graph || !ctx) return;
 
-    const target = item.hostMuted ? 0 : getBoost(item.source.key) / 100;
+    const target = item.hostMuted
+      ? 0
+      : (getBoost(item.source.key) / 100) * masterFor(item);
 
     item.graph.gain.gain.setTargetAtTime(
       target,
@@ -209,7 +229,8 @@ const createEngine = () => {
     graph.limited = limited;
   };
 
-  const teardown = (item: TTracked, restore: boolean) => {
+  /** drops the graph and hands the element's mute state back to Sharkord */
+  const teardown = (item: TTracked) => {
     const graph = item.graph;
 
     if (!graph) return;
@@ -224,10 +245,13 @@ const createEngine = () => {
       // already disconnected
     }
 
-    if (restore) {
-      setNativeVolume(item.el, item.hostVolume);
-      setNativeMuted(item.el, item.hostMuted);
-    }
+    setNativeMuted(item.el, item.hostMuted);
+  };
+
+  /** forgets an element, leaving it exactly as Sharkord set it */
+  const release = (item: TTracked) => {
+    teardown(item);
+    setNativeVolume(item.el, item.hostVolume);
   };
 
   const build = (item: TTracked, stream: MediaStream) => {
@@ -235,7 +259,8 @@ const createEngine = () => {
 
     if (!context) return;
 
-    teardown(item, false);
+    // a replaced stream: the element stays muted until the new graph is up
+    teardown(item);
 
     let source: MediaStreamAudioSourceNode;
 
@@ -243,8 +268,7 @@ const createEngine = () => {
       source = context.createMediaStreamSource(stream);
     } catch (error) {
       console.warn("[GainShark] could not boost", item.source.key, error);
-      setNativeVolume(item.el, item.hostVolume);
-      setNativeMuted(item.el, item.hostMuted);
+      applyNative(item);
 
       return;
     }
@@ -259,7 +283,8 @@ const createEngine = () => {
     limiter.attack.value = 0.002;
     limiter.release.value = 0.1;
 
-    gain.gain.value = item.hostMuted ? 0 : 1;
+    // start where the element is now and ramp up from there
+    gain.gain.value = item.hostMuted ? 0 : masterFor(item);
     source.connect(gain);
 
     const graph: TGraph = { stream, source, gain, limiter, limited: false };
@@ -291,7 +316,8 @@ const createEngine = () => {
       stream.getAudioTracks().length > 0;
 
     if (!wantsGraph) {
-      teardown(item, true);
+      teardown(item);
+      applyNative(item);
 
       return;
     }
@@ -360,7 +386,7 @@ const createEngine = () => {
     for (const [el, item] of tracked) {
       if (el.isConnected) continue;
 
-      teardown(item, true);
+      release(item);
       tracked.delete(el);
     }
   };
@@ -391,12 +417,12 @@ const createEngine = () => {
       get(this: HTMLMediaElement) {
         const item = tracked.get(this as HTMLAudioElement);
 
-        return item?.graph ? item.hostVolume : volume.get!.call(this);
+        return item ? item.hostVolume : volume.get!.call(this);
       },
       set(this: HTMLMediaElement, value: number) {
         const item = tracked.get(this as HTMLAudioElement);
 
-        if (item?.graph && Number.isFinite(value) && value >= 0 && value <= 1) {
+        if (item && Number.isFinite(value) && value >= 0 && value <= 1) {
           item.hostVolume = value;
           refresh(item);
 
@@ -406,12 +432,7 @@ const createEngine = () => {
         // invalid values fall through so the browser throws as usual
         volume.set!.call(this, value);
 
-        if (item) {
-          item.hostVolume = value;
-          refresh(item);
-        } else {
-          notice(this);
-        }
+        if (!item) notice(this);
       },
     });
 
@@ -509,13 +530,13 @@ const createEngine = () => {
     });
 
     scan();
-    extender.start();
+    parts.forEach((part) => part.start());
   };
 
   const stop = () => {
     if (!saved) return;
 
-    extender.stop();
+    parts.forEach((part) => part.stop());
 
     observer?.disconnect();
     observer = undefined;
@@ -526,7 +547,7 @@ const createEngine = () => {
     unsubscribeSettings?.();
     unsubscribeSettings = undefined;
 
-    tracked.forEach((item) => teardown(item, true));
+    tracked.forEach(release);
     tracked.clear();
     pending.clear();
 
@@ -541,7 +562,14 @@ const createEngine = () => {
     sinkId = undefined;
   };
 
+  const add = (part: TPart) => {
+    parts.push(part);
+
+    if (saved) part.start();
+  };
+
   return {
+    add,
     start,
     stop,
     isRunning: () => !!saved,

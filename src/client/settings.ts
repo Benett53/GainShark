@@ -1,4 +1,4 @@
-import { MAX_BOOST, MIN_BOOST, STORAGE_KEY } from "./constants";
+import { MAX_BOOST, MAX_MASTER, MIN_BOOST, STORAGE_KEY } from "./constants";
 
 /**
  * Per-browser boost settings, stored next to Sharkord's own volume settings
@@ -10,12 +10,21 @@ type TSettings = {
   boosts: Record<string, number>;
   /** run boosted audio through a limiter so it does not clip */
   limiter: boolean;
+  /** 0-100, scales every voice; leaves the stored volumes alone */
+  master: number;
 };
 
-const DEFAULT_SETTINGS: TSettings = { boosts: {}, limiter: true };
+const DEFAULT_SETTINGS: TSettings = {
+  boosts: {},
+  limiter: true,
+  master: MAX_MASTER,
+};
 
 const clampBoost = (value: number) =>
   Math.min(MAX_BOOST, Math.max(MIN_BOOST, Math.round(value)));
+
+const clampMaster = (value: number) =>
+  Math.min(MAX_MASTER, Math.max(0, Math.round(value)));
 
 const load = (): TSettings => {
   try {
@@ -40,6 +49,10 @@ const load = (): TSettings => {
         typeof parsed.limiter === "boolean"
           ? parsed.limiter
           : DEFAULT_SETTINGS.limiter,
+      master:
+        typeof parsed.master === "number" && Number.isFinite(parsed.master)
+          ? clampMaster(parsed.master)
+          : DEFAULT_SETTINGS.master,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -93,6 +106,14 @@ const resetAllBoosts = () => commit({ ...state, boosts: {} });
 
 const setLimiter = (limiter: boolean) => commit({ ...state, limiter });
 
+const setMaster = (value: number) => {
+  if (!Number.isFinite(value)) return;
+
+  const master = clampMaster(value);
+
+  if (state.master !== master) commit({ ...state, master });
+};
+
 // keep several open tabs in sync
 window.addEventListener("storage", (event) => {
   if (event.key !== STORAGE_KEY) return;
@@ -107,6 +128,7 @@ export {
   resetAllBoosts,
   setBoost,
   setLimiter,
+  setMaster,
   subscribeSettings,
 };
 export type { TSettings };

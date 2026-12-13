@@ -15,9 +15,15 @@ Sharkord's volume sliders stop at 100%, because `<audio>` elements cannot play l
 | Volume button on a screen share | Screen share audio |
 | Volume list in the top bar | All voices, screen shares and streams |
 
-The line in the middle of a slider marks 100%. Up to 100% the slider sets Sharkord's own volume. Above 100% Sharkord stays at 100% and GainShark routes the audio through a Web Audio gain node with an optional limiter. Sources at or below 100% are not touched.
+## Master volume
 
-Values above 100% are stored per browser. Sharkord's own volume settings never exceed 100%, so removing the plugin leaves valid settings behind.
+While you are in a voice channel, the fader button next to the volume list button in the top bar sets a master volume from 0 to 100% for all voices. It is a factor on top of each person's volume, so at 60% a voice set to 180% plays at 108%. No stored volume changes, and 100% restores the previous levels. Screen share audio and plugin streams are not affected.
+
+## Volume sliders
+
+The line in the middle of a slider marks 100%. Up to 100% the slider sets Sharkord's own volume. Above 100% Sharkord stays at 100% and GainShark routes the audio through a Web Audio gain node with an optional limiter. Screen share audio and streams at or below 100% are not touched.
+
+Values above 100% and the master volume are stored per browser. Sharkord's own volume settings never exceed 100%, so removing the plugin leaves valid settings behind.
 
 ![Settings page](docs/settings.jpg)
 

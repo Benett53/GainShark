@@ -2,10 +2,13 @@ import { PluginSlot } from "@sharkord/plugin-sdk";
 import type { TPluginComponentsMapBySlotId } from "@sharkord/plugin-sdk/client";
 import { PLUGIN_ID } from "./constants";
 import { getEngine } from "./engine";
+import { createMasterControl } from "./ui/master-volume";
 import { SettingsPage } from "./ui/settings-page";
 
 const engine = getEngine();
 const store = window.__SHARKORD_STORE__;
+
+engine.add(createMasterControl());
 
 // the engine runs while the server has the plugin loaded. Disabling it in the
 // server settings restores Sharkord's normal audio without a reload.

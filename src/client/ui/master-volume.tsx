@@ -9,7 +9,7 @@ import {
 import { createRoot, type Root } from "react-dom/client";
 import { MAX_MASTER } from "../constants";
 import { findFiberProps } from "../fiber";
-import { setMaster } from "../settings";
+import { resetAllBoosts, setLimiter, setMaster } from "../settings";
 import { useSettings } from "./hooks";
 import { heading, hint, textButton } from "./styles";
 
@@ -53,6 +53,83 @@ const FaderIcon = () => (
   </svg>
 );
 
+const check: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  fontSize: 12,
+  cursor: "pointer",
+};
+
+/**
+ * Content of the popover. It repeats the controls of the settings page, which
+ * Sharkord only shows with the "use plugins" permission.
+ */
+const MasterPanel = () => {
+  const { master, limiter, boosts } = useSettings();
+  const boosted = Object.keys(boosts).length;
+
+  const onChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) =>
+      setMaster(Number(event.target.value)),
+    [],
+  );
+
+  const onLimiterChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => setLimiter(event.target.checked),
+    [],
+  );
+
+  return (
+    <>
+      <div style={row}>
+        <span style={heading}>Master volume</span>
+        <span style={hint}>{master}%</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={MAX_MASTER}
+        step={1}
+        value={master}
+        onChange={onChange}
+        aria-label={LABEL}
+        style={{
+          width: "100%",
+          accentColor: "var(--primary)",
+          cursor: "pointer",
+        }}
+      />
+      <p style={hint}>
+        Scales every voice. Each person's own volume stays as set.
+      </p>
+      {master < MAX_MASTER && (
+        <button
+          type="button"
+          style={textButton}
+          onClick={() => setMaster(MAX_MASTER)}
+        >
+          Back to 100%
+        </button>
+      )}
+      <label style={check}>
+        <input
+          type="checkbox"
+          checked={limiter}
+          onChange={onLimiterChange}
+          style={{ margin: 0, accentColor: "var(--primary)" }}
+        />
+        Limiter for audio above 100%
+      </label>
+      {boosted > 0 && (
+        <button type="button" style={textButton} onClick={resetAllBoosts}>
+          Reset volumes above 100% ({boosted})
+        </button>
+      )}
+    </>
+  );
+};
+
 const MasterVolumeControl = ({ className }: { className: string }) => {
   const { master } = useSettings();
   const [open, setOpen] = useState(false);
@@ -81,12 +158,6 @@ const MasterVolumeControl = ({ className }: { className: string }) => {
     };
   }, [open]);
 
-  const onChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) =>
-      setMaster(Number(event.target.value)),
-    [],
-  );
-
   return (
     <div ref={root} style={{ position: "relative", display: "flex" }}>
       <button
@@ -106,36 +177,7 @@ const MasterVolumeControl = ({ className }: { className: string }) => {
 
       {open && (
         <div role="dialog" aria-label={LABEL} style={panel}>
-          <div style={row}>
-            <span style={heading}>Master volume</span>
-            <span style={hint}>{master}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={MAX_MASTER}
-            step={1}
-            value={master}
-            onChange={onChange}
-            aria-label={LABEL}
-            style={{
-              width: "100%",
-              accentColor: "var(--primary)",
-              cursor: "pointer",
-            }}
-          />
-          <p style={hint}>
-            Scales every voice. Each person's own volume stays as set.
-          </p>
-          {master < MAX_MASTER && (
-            <button
-              type="button"
-              style={textButton}
-              onClick={() => setMaster(MAX_MASTER)}
-            >
-              Back to 100%
-            </button>
-          )}
+          <MasterPanel />
         </div>
       )}
     </div>
@@ -231,4 +273,4 @@ const createMasterControl = () => {
   return { start, stop };
 };
 
-export { createMasterControl };
+export { createMasterControl, MasterPanel };

@@ -25,5 +25,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // The linked SDK imports server types that augment WebSocket in this file.
+  "include": ["src", "tests", "build.ts", "publish.ts", "../sharkord/apps/server/src/declarations.d.ts"]
 }

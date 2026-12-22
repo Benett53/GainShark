@@ -31,7 +31,7 @@ Values above 100% and the master volume are stored per browser. Sharkord's own v
 
 ## Installation
 
-Requires a Sharkord server with plugin SDK version 2.
+Requires Sharkord 0.0.35 or newer (plugin SDK version 3). For older servers use release 1.3.0.
 
 1. Download `gainshark-<version>.zip` from [Releases](../../releases).
 2. Extract it into the `plugins` folder of the Sharkord data directory, so the result is `plugins/gainshark/manifest.json`. On a default install the folder is `~/.config/sharkord/plugins`.
